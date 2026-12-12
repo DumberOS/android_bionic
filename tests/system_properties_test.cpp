@@ -514,6 +514,53 @@ TEST_F(properties_DeathTest, read_only) {
 #endif // __BIONIC__
 }
 
+TEST(properties, boot_property_read_callback_once) {
+#if defined(__BIONIC__)
+  const struct {
+    const char* name;
+    const char* stored_value;
+    const char* expected_value;
+  } cases[] = {
+      {"ro.boot.flash.locked", "1", "1"},
+      {"ro.boot.flash.locked", "0", "1"},
+      {"ro.boot.verifiedbootstate", "green", "green"},
+      {"ro.boot.verifiedbootstate", "orange", "green"},
+  };
+
+  for (const auto& test : cases) {
+    SCOPED_TRACE(test.name);
+    SCOPED_TRACE(test.stored_value);
+    SystemPropertiesTest system_properties;
+    ASSERT_TRUE(system_properties.valid());
+    ASSERT_EQ(0, system_properties.Add(test.name, strlen(test.name), test.stored_value,
+                                      strlen(test.stored_value)));
+    const prop_info* pi = system_properties.Find(test.name);
+    ASSERT_NE(nullptr, pi);
+
+    struct CallbackResult {
+      int calls = 0;
+      std::string name;
+      std::string value;
+    } result;
+    system_properties.ReadCallback(
+        pi,
+        [](void* cookie, const char* name, const char* value, uint32_t) {
+          auto* result = static_cast<CallbackResult*>(cookie);
+          ++result->calls;
+          result->name = name;
+          result->value = value;
+        },
+        &result);
+
+    EXPECT_EQ(1, result.calls);
+    EXPECT_EQ(test.name, result.name);
+    EXPECT_EQ(test.expected_value, result.value);
+  }
+#else
+  GTEST_SKIP() << "bionic-only test";
+#endif
+}
+
 TEST(properties, __system_property_extra_long_read_only) {
 #if defined(__BIONIC__)
   SystemPropertiesTest system_properties;
